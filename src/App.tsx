@@ -11,7 +11,7 @@ import { ThemeButton } from './components/ThemeButton';
 import { useAppState, useMarket, useToday } from './hooks';
 import { generatePortfolio, variantOfTheDay } from './lib/generate';
 import { evaluate, type Market } from './lib/performance';
-import { universe } from './lib/universe';
+import { availableUniverse, universe } from './lib/universe';
 import { variants } from './lib/variants';
 
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -22,8 +22,10 @@ function Dashboard({ market, today }: { market: Market; today: string }) {
   const settings = useMemo(() => ({ capital: state.capital, mode: state.mode, rate: state.rate }), [state.capital, state.mode, state.rate]);
   const benchmark = useMemo(() => evaluate([{ ticker: universe.benchmark, weight: 100 }], market, settings), [market, settings]);
 
+  const available = useMemo(() => availableUniverse(market.prices), [market]);
+
   const build = (variant: (typeof variants)[number], roll: number): Depot => ({
-    variant, roll, result: evaluate(generatePortfolio(variant, date, roll, universe), market, settings),
+    variant, roll, result: evaluate(generatePortfolio(variant, date, roll, available), market, settings),
   });
   const daily = useMemo(() => variants.map((v) => build(v, 0)), [market, settings, date]);
   const depots = useMemo(

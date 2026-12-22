@@ -16,7 +16,12 @@ export interface Market {
   latest: string;
   /** Ticker und Währungen, die den Zeitraum begrenzen, weil ihre Kurse älter sind */
   behind: string[];
+  /** Ticker ohne aktuelle Kurse (z. B. von der Börse genommen); sie werden ausgelassen */
+  dead: string[];
 }
+
+/** Ab so vielen Tagen Rückstand gilt eine Reihe als tot und hält die übrigen nicht mehr auf. */
+export const DEAD_AFTER_DAYS = 14;
 
 export interface PositionResult extends Position {
   ownReturn: number;
@@ -64,33 +69,40 @@ export function toEur(native: number, rate: number): number {
 }
 
 export function buildMarket(data: PriceData, universe: Universe): Market {
-  if (!data.series[universe.benchmark]) throw new Error('Keine Kurse für den Vergleichsmaßstab.');
+  const lastOf = (s: Series) => s.dates.at(-1) ?? '';
+  const latest = [...Object.values(data.series), ...Object.values(data.fx)]
+    .map(lastOf)
+    .reduce((a, b) => (a > b ? a : b), '');
+  const alive = (s: Series | undefined) => !!s && lastOf(s) >= addDays(latest || '1970-01-01', -DEAD_AFTER_DAYS);
+  if (!alive(data.series[universe.benchmark])) throw new Error('Keine aktuellen Kurse für den Vergleichsmaßstab.');
+  const series = Object.entries(data.series).filter(([, s]) => alive(s));
+  const fxRates = Object.entries(data.fx).filter(([, s]) => alive(s));
 
   // Gemeinsames Ende: der letzte Tag, für den alle Börsenwerte Kurse haben.
   // Krypto handelt rund um die Uhr und zählt erst am Folgetag, deshalb ausgenommen.
   const crypto = new Set(universe.assets.filter((a) => a.group === 'crypto').map((a) => a.ticker));
   const lastDates: [string, string][] = [
-    ...Object.entries(data.series).filter(([t]) => !crypto.has(t)).map(([t, s]): [string, string] => [t, s.dates.at(-1)!]),
-    ...Object.entries(data.fx).map(([code, s]): [string, string] => [code, s.dates.at(-1)!]),
+    ...series.filter(([t]) => !crypto.has(t)).map(([t, s]): [string, string] => [t, lastOf(s)]),
+    ...fxRates.map(([code, s]): [string, string] => [code, lastOf(s)]),
   ];
   const end = lastDates.map(([, d]) => d).reduce((a, b) => (a < b ? a : b));
-  const latest = lastDates.map(([, d]) => d).reduce((a, b) => (a > b ? a : b));
-  const behind = latest > end ? lastDates.filter(([, d]) => d === end).map(([t]) => t) : [];
+  const newest = lastDates.map(([, d]) => d).reduce((a, b) => (a > b ? a : b));
+  const behind = newest > end ? lastDates.filter(([, d]) => d === end).map(([t]) => t) : [];
   const startTarget = addMonths(end, -12);
   // Alle Tage, an denen irgendeine Börse einen Kurs hat: Feiertage oder Lücken
   // einer einzelnen Reihe füllt forwardFill mit dem letzten bekannten Kurs.
-  const tradingDays = new Set(Object.entries(data.series).filter(([t]) => !crypto.has(t)).flatMap(([, s]) => s.dates));
+  const tradingDays = new Set(series.filter(([t]) => !crypto.has(t)).flatMap(([, s]) => s.dates));
   const all = [...tradingDays].filter((d) => d <= end).sort();
   let first = 0;
   while (first + 1 < all.length && all[first + 1] <= startTarget) first++;
   const dates = all.slice(first);
 
   const prices: Market['prices'] = {};
-  for (const [ticker, series] of Object.entries(data.series)) {
-    const native = forwardFill(series, dates);
+  for (const [ticker, entry] of series) {
+    const native = forwardFill(entry, dates);
     let rates: (number | undefined)[] | null = null;
-    if (series.currency !== 'EUR') {
-      const fx = data.fx[series.currency];
+    if (entry.currency !== 'EUR') {
+      const fx = fxRates.find(([code]) => code === entry.currency)?.[1];
       if (!fx) continue;
       rates = forwardFill(fx, dates);
     }
@@ -101,7 +113,8 @@ export function buildMarket(data: PriceData, universe: Universe): Market {
     });
     if (eur.every((v) => v !== undefined)) prices[ticker] = eur as number[];
   }
-  return { dates, prices, latest, behind };
+  const dead = Object.keys(data.series).filter((t) => !prices[t]);
+  return { dates, prices, latest: newest, behind, dead };
 }
 
 /** Tag-Indizes, an denen beim Sparplan eingezahlt wird: 12 Raten im Monatsabstand. */

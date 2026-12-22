@@ -24,6 +24,7 @@ OUTPUT = ROOT / "public" / "data" / "prices.json"
 KEEP_DAYS = 430        # gut 14 Monate
 MIN_HISTORY_DAYS = 390  # 12 Monate plus Puffer
 MAX_AGE_DAYS = 10
+MAX_DAILY_FACTOR = 3    # mehr als Verdreifachung oder Drittelung an einem Tag ist ein Datenfehler
 RETRY_WAITS = (30, 90, 180)
 BATCH_SIZE = 12
 
@@ -59,10 +60,26 @@ def problem(points, now):
         return f"Historie erst ab {points[0][0]}"
     if (today - points[-1][0]).days > MAX_AGE_DAYS:
         return f"letzter Kurs vom {points[-1][0]}"
-    for (a, _), (b, _) in zip(points, points[1:]):
+    for (a, before), (b, after) in zip(points, points[1:]):
         if (b - a).days > 15:
             return f"Lücke zwischen {a} und {b}"
+        if not 1 / MAX_DAILY_FACTOR < after / before < MAX_DAILY_FACTOR:
+            return f"unplausibler Kurssprung am {b}"
     return None
+
+
+def unit_error(points, old):
+    """Ganze Reihe um rund Faktor 100 verschoben (z. B. Pence statt Pfund)?
+
+    Bewusst eng gefasst: Aktiensplits verschieben die bereinigte Historie ebenfalls.
+    """
+    stored = dict(zip(old["dates"], old["close"]))
+    for day, value in reversed(points):
+        previous = stored.get(day.isoformat())
+        if previous:
+            factor = max(value / previous, previous / value)
+            return 80 < factor < 125
+    return False
 
 
 def to_entry(points, currency):
@@ -88,6 +105,8 @@ def merge(wanted, fetched, previous, now):
             old = None
         if reason is None and old and old["dates"] and points[-1][0].isoformat() < old["dates"][-1]:
             reason = "neuer Abruf ist älter als der gespeicherte Stand"
+        if reason is None and old and unit_error(points, old):
+            reason = "Kurse um rund Faktor 100 verschoben"
         if reason is None:
             entries[symbol] = to_entry(points, currency)
         elif old:
