@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import priceFile from '../../public/data/prices.json';
 import { addDays, addMonths, todayBerlin } from './dates';
 import { generatePortfolio, variantOfTheDay } from './generate';
 import { buildMarket, evaluate, forwardFill, maxDrawdown, monthReturns, savingDays, toEur, volatility, type Market } from './performance';
 import type { PriceData, Universe } from './types';
 import { assetByTicker, universe } from './universe';
 import { parseState, serializeState } from './urlState';
+import { normalizeWeights } from './weights';
 import { STOCK_WEIGHT, variantById, variants } from './variants';
 
 const dates = Array.from({ length: 1000 }, (_, i) => addDays('2025-01-01', i));
@@ -54,6 +56,8 @@ describe('Depot-Erzeugung', () => {
 
 const market: Market = {
   dates: ['2025-01-02', '2025-01-31', '2025-02-03', '2025-02-28'],
+  latest: '2025-02-28',
+  behind: [],
   prices: { A: [100, 110, 99, 120], B: [50, 50, 50, 25] },
 };
 const half = [{ ticker: 'A', weight: 50 }, { ticker: 'B', weight: 50 }];
@@ -68,12 +72,12 @@ describe('Berechnung', () => {
     expect(r.positions[0].ownReturn).toBeCloseTo(0.2);
     // Werte: 1000, 1050, 995, 850 -> Hoch 1050, Tief 850
     expect(r.maxDrawdown).toBeCloseTo(850 / 1050 - 1);
-    expect(r.best).toEqual({ month: '2025-01', value: expect.closeTo(0.05) });
-    expect(r.worst).toEqual({ month: '2025-02', value: expect.closeTo(850 / 1050 - 1) });
+    expect(r.best).toEqual({ month: '2025-01', value: expect.closeTo(0.05), partial: true });
+    expect(r.worst).toEqual({ month: '2025-02', value: expect.closeTo(850 / 1050 - 1), partial: false });
   });
 
   it('Sparplan: Rendite auf das eingezahlte Geld, Einzahlungen ohne Einfluss auf den Drawdown', () => {
-    const plan: Market = { dates: ['2025-01-02', '2025-02-03', '2025-03-03'], prices: { A: [100, 50, 100] } };
+    const plan: Market = { dates: ['2025-01-02', '2025-02-03', '2025-03-03'], prices: { A: [100, 50, 100] }, latest: '2025-03-03', behind: [] };
     const r = evaluate([{ ticker: 'A', weight: 100 }], plan, { capital: 0, mode: 'plan', rate: 100 });
     // Raten am 1. und 2. Tag (Monat 2 ab 02.03. am 03.03.): 1 + 2 + 1 = 4 Stück
     expect(r.totalInvested).toBe(300);
@@ -133,9 +137,41 @@ describe('Berechnung', () => {
     expect(m.prices.B).toEqual([10, 10, 12]);
   });
 
+  it('nennt die Reihen, die den Zeitraum begrenzen', () => {
+    const u: Universe = { benchmark: 'B', fx: {}, assets: [] };
+    const m = buildMarket({
+      generatedAt: '',
+      series: {
+        B: { currency: 'EUR', dates: ['2025-01-02', '2026-01-02'], close: [1, 1] },
+        S: { currency: 'EUR', dates: ['2025-01-02', '2026-01-05'], close: [1, 1] },
+      },
+      fx: {},
+    }, u);
+    expect(m.dates.at(-1)).toBe('2026-01-02');
+    expect(m.latest).toBe('2026-01-05');
+    expect(m.behind).toEqual(['B']);
+  });
+
+  it('bringt Gewichte proportional auf genau 100 %', () => {
+    const w = (...weights: number[]) => normalizeWeights(weights.map((weight, i) => ({ ticker: `${i}`, weight }))).map((p) => p.weight);
+    expect(w(60, 60)).toEqual([50, 50]);
+    expect(w(1, 1, 1)).toEqual([34, 33, 33]);
+    expect(w(0, 0)).toEqual([50, 50]);
+    expect(w(33.5, 10).reduce((a, b) => a + b, 0)).toBe(100);
+    expect(w()).toEqual([]);
+  });
+
   it('addiert Monate ohne Überlauf', () => {
     expect(addMonths('2025-01-31', 1)).toBe('2025-02-28');
     expect(addMonths('2024-02-29', -12)).toBe('2023-02-28');
+  });
+});
+
+describe('Mitgelieferte Kurse', () => {
+  // Schützt das Deployment: ein neuer Ticker ohne Kurse darf nicht online gehen.
+  it('decken jeden Eintrag im Universum ab', () => {
+    const prices = buildMarket(priceFile as unknown as PriceData, universe).prices;
+    expect(universe.assets.map((a) => a.ticker).filter((t) => !prices[t])).toEqual([]);
   });
 });
 
@@ -144,12 +180,12 @@ describe('Zustand in der URL', () => {
 
   it('übersteht Hin- und Rückweg', () => {
     const state = parseState('?d=2026-10-01&v=zocker&r=zocker:2&m=EUNL.DE:60,BRK-B:40&k=5000&s=plan&sp=250', '2026-12-22', known);
-    expect(parseState(serializeState(state, '2026-12-22'), '2026-12-22', known)).toEqual(state);
+    expect(parseState(serializeState(state), '2026-12-22', known)).toEqual(state);
     expect(state.mix).toEqual([{ ticker: 'EUNL.DE', weight: 60 }, { ticker: 'BRK-B', weight: 40 }]);
   });
 
   it('verwirft Unsinn', () => {
     const state = parseState('?d=2099-01-01&v=x&r=zocker:-1&m=FOO:100&k=abc&sp=-5', '2026-12-22', known);
-    expect(state).toMatchObject({ date: '2026-12-22', variant: null, rolls: {}, mix: [], capital: 10000, rate: 10 });
+    expect(state).toMatchObject({ date: null, variant: null, rolls: {}, mix: [], capital: 10000, rate: 10 });
   });
 });

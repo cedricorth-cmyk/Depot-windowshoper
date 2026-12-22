@@ -5,6 +5,8 @@ Grundsatz: nie etwas erfinden. Scheitert ein Ticker, bleibt sein letzter guter
 Stand stehen. Hat ein Ticker gar keine Daten, wird nichts geschrieben.
 
   python3 scripts/fetch_prices.py          Kurse holen
+  python3 scripts/fetch_prices.py --only-if-missing
+                                           nur holen, wenn einem Ticker Kurse fehlen
   python3 scripts/fetch_prices.py --check  Name und Währung aller Ticker prüfen
 """
 
@@ -96,6 +98,12 @@ def merge(wanted, fetched, previous, now):
     return entries, kept, missing
 
 
+def uncovered(wanted, previous):
+    """Symbole aus dem Universum, für die noch keine passenden Kurse gespeichert sind."""
+    return [s for s, (currency, _) in wanted.items()
+            if previous.get(s, {}).get("currency") != currency]
+
+
 def download(symbols):
     import yfinance as yf
 
@@ -158,6 +166,10 @@ def main(argv):
         old = json.loads(OUTPUT.read_text(encoding="utf-8"))
         previous = dict(old.get("series", {}))
         previous.update({universe["fx"][c]: e for c, e in old.get("fx", {}).items() if c in universe["fx"]})
+
+    if "--only-if-missing" in argv and not uncovered(wanted, previous):
+        print("Alle Ticker haben Kurse, nichts zu holen.")
+        return 0
 
     now = datetime.now(timezone.utc)
     entries, kept, missing = merge(wanted, download(list(wanted)), previous, now)

@@ -8,6 +8,8 @@ export interface ChartLine {
   color: string;
   values: number[];
   dashed?: boolean;
+  /** tritt zugunsten einer hervorgehobenen Linie zurück */
+  faded?: boolean;
 }
 
 const compact = new Intl.NumberFormat('de-DE', { notation: 'compact', maximumFractionDigits: 1 });
@@ -94,7 +96,7 @@ export function ValueChart({ dates, lines, label, toggle = false }: {
             {lines.map((l) => (
               <Line
                 key={l.id} dataKey={l.id} stroke={l.color} strokeWidth={l.dashed ? 1.5 : 2}
-                strokeDasharray={l.dashed ? '6 4' : undefined} hide={hidden.has(l.id)}
+                strokeOpacity={l.faded ? 0.4 : 1} strokeDasharray={l.dashed ? '6 4' : undefined} hide={hidden.has(l.id)}
                 dot={false} activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false}
               />
             ))}

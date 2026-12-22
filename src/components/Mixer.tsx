@@ -2,10 +2,11 @@ import { useMemo } from 'react';
 import { evaluate, type Market, type Result, type Settings } from '../lib/performance';
 import type { Position } from '../lib/types';
 import { assetByTicker, universe } from '../lib/universe';
-import { Donut } from './Donut';
+import { normalizeWeights } from '../lib/weights';
+import { Donut, ValueChart } from './Charts';
 import { Metrics } from './Metrics';
+import { WeightInput } from './NumberField';
 import { Positions } from './Positions';
-import { ValueChart } from './ValueChart';
 
 export function Mixer({ mix, onChange, onClose, market, settings, benchmark, source, sourceName }: {
   mix: Position[]; onChange: (mix: Position[]) => void; onClose: () => void;
@@ -35,8 +36,7 @@ export function Mixer({ mix, onChange, onClose, market, settings, benchmark, sou
               <span>{name}</span>
               <input type="range" min={0} max={100} step={1} value={p.weight} aria-label={`Gewicht ${name}`}
                 onChange={(e) => set(p.ticker, Number(e.target.value))} />
-              <label><input type="number" min={0} max={100} value={p.weight} aria-label={`Gewicht ${name} in Prozent`}
-                onChange={(e) => set(p.ticker, Number(e.target.value))} /> %</label>
+              <label><WeightInput label={`Gewicht ${name} in Prozent`} value={p.weight} onChange={(n) => set(p.ticker, n)} /> %</label>
               <button type="button" aria-label={`${name} entfernen`} onClick={() => onChange(mix.filter((x) => x.ticker !== p.ticker))}>✕</button>
             </li>
           );
@@ -47,6 +47,9 @@ export function Mixer({ mix, onChange, onClose, market, settings, benchmark, sou
           <option value="">+ Position hinzufügen …</option>
           {free.map((a) => <option key={a.ticker} value={a.ticker}>{a.name} ({a.ticker})</option>)}
         </select>
+        {!valid && mix.length > 0 && (
+          <button type="button" onClick={() => onChange(normalizeWeights(mix))}>Auf 100 % anpassen</button>
+        )}
         <p className={valid ? 'sum ok' : 'sum'} role="status">
           {valid ? '✓ Summe 100 %' : `⚠ Summe ${sum.toLocaleString('de-DE')} % – es müssen 100 % sein (${sum < 100 ? `${(100 - sum).toLocaleString('de-DE')} % fehlen` : `${(sum - 100).toLocaleString('de-DE')} % zu viel`})`}
         </p>

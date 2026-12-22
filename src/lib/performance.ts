@@ -1,4 +1,4 @@
-import { addMonths } from './dates';
+import { addDays, addMonths, toMs } from './dates';
 import type { Position, PriceData, Series, Universe } from './types';
 
 export interface Settings {
@@ -12,6 +12,10 @@ export interface Market {
   dates: string[];
   /** Kurse in Euro je Ticker, auf `dates` ausgerichtet */
   prices: Record<string, number[]>;
+  /** jüngster Kurs irgendeiner Reihe */
+  latest: string;
+  /** Ticker und Währungen, die den Zeitraum begrenzen, weil ihre Kurse älter sind */
+  behind: string[];
 }
 
 export interface PositionResult extends Position {
@@ -24,6 +28,8 @@ export interface PositionResult extends Position {
 export interface MonthReturn {
   month: string;
   value: number;
+  /** nur ein Teil des Kalendermonats liegt im Zeitraum */
+  partial: boolean;
 }
 
 export interface Result {
@@ -63,11 +69,13 @@ export function buildMarket(data: PriceData, universe: Universe): Market {
   // Gemeinsames Ende: der letzte Tag, für den alle Börsenwerte Kurse haben.
   // Krypto handelt rund um die Uhr und zählt erst am Folgetag, deshalb ausgenommen.
   const crypto = new Set(universe.assets.filter((a) => a.group === 'crypto').map((a) => a.ticker));
-  const lastDates = [
-    ...Object.entries(data.series).filter(([t]) => !crypto.has(t)).map(([, s]) => s.dates.at(-1)!),
-    ...Object.values(data.fx).map((s) => s.dates.at(-1)!),
+  const lastDates: [string, string][] = [
+    ...Object.entries(data.series).filter(([t]) => !crypto.has(t)).map(([t, s]): [string, string] => [t, s.dates.at(-1)!]),
+    ...Object.entries(data.fx).map(([code, s]): [string, string] => [code, s.dates.at(-1)!]),
   ];
-  const end = lastDates.reduce((a, b) => (a < b ? a : b));
+  const end = lastDates.map(([, d]) => d).reduce((a, b) => (a < b ? a : b));
+  const latest = lastDates.map(([, d]) => d).reduce((a, b) => (a > b ? a : b));
+  const behind = latest > end ? lastDates.filter(([, d]) => d === end).map(([t]) => t) : [];
   const startTarget = addMonths(end, -12);
   // Alle Tage, an denen irgendeine Börse einen Kurs hat: Feiertage oder Lücken
   // einer einzelnen Reihe füllt forwardFill mit dem letzten bekannten Kurs.
@@ -93,7 +101,7 @@ export function buildMarket(data: PriceData, universe: Universe): Market {
     });
     if (eur.every((v) => v !== undefined)) prices[ticker] = eur as number[];
   }
-  return { dates, prices };
+  return { dates, prices, latest, behind };
 }
 
 /** Tag-Indizes, an denen beim Sparplan eingezahlt wird: 12 Raten im Monatsabstand. */
@@ -125,13 +133,23 @@ export function volatility(index: number[]): number {
   return Math.sqrt(variance * 252);
 }
 
+function hasLaterWeekdayInMonth(date: string): boolean {
+  for (let next = addDays(date, 1); next.slice(0, 7) === date.slice(0, 7); next = addDays(next, 1)) {
+    const weekday = new Date(toMs(next)).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) return true;
+  }
+  return false;
+}
+
 export function monthReturns(dates: string[], index: number[]): MonthReturn[] {
   const result: MonthReturn[] = [];
   let base = index[0];
   for (let i = 1; i < dates.length; i++) {
     const month = dates[i].slice(0, 7);
     if (i === dates.length - 1 || dates[i + 1].slice(0, 7) !== month) {
-      result.push({ month, value: index[i] / base - 1 });
+      const startsLate = result.length === 0 && dates[0].slice(0, 7) === month;
+      const endsEarly = i === dates.length - 1 && hasLaterWeekdayInMonth(dates[i]);
+      result.push({ month, value: index[i] / base - 1, partial: startsLate || endsEarly });
       base = index[i];
     }
   }

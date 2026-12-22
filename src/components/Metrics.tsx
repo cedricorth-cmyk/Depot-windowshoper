@@ -4,7 +4,7 @@ import { Delta } from './Delta';
 
 export function Metrics({ result, benchmark }: { result: Result; benchmark: Result }) {
   const month = (m: Result['best']) =>
-    m ? <><Delta value={m.value} text={percentSigned(m.value)} /><small>{monthDe(m.month)}</small></> : '–';
+    m ? <><Delta value={m.value} text={percentSigned(m.value)} /><small>{monthDe(m.month)}{m.partial && ' (angebrochen)'}</small></> : '–';
   const gap = result.endValue - benchmark.endValue;
   return (
     <dl className="metrics">
