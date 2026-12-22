@@ -10,7 +10,7 @@ export function Positions({ result }: { result: Result }) {
   const flop = rows.length > 1 ? Math.min(...returns) : NaN;
   return (
     <table className="positions">
-      <thead><tr><th>Position</th><th>Gewicht</th><th>Eigene Rendite</th><th>Beitrag</th></tr></thead>
+      <thead><tr><th>Position</th><th>Gewicht</th><th>Kurs 12 Monate</th><th>Beitrag</th></tr></thead>
       <tbody>
         {rows.map((p) => (
           <tr key={p.ticker}>

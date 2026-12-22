@@ -33,7 +33,8 @@ Scheitert ein Ticker, bleibt sein letzter guter Stand erhalten. Es werden nie Ku
 2. Im Repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 3. Unter **Actions → Kurse holen und veröffentlichen → Run workflow** den ersten Lauf starten.
 
-Danach läuft die Action werktags um 23:17 UTC und bei jedem Push auf `main`.
+Danach läuft die Action werktags um 23:17 UTC und bei jedem Push auf `main`. Bei einem Push holt sie nur dann Kurse,
+wenn einem Ticker noch welche fehlen. Pull Requests werden mit Tests und Build geprüft (`ci.yml`).
 
 Gut zu wissen:
 
@@ -54,7 +55,8 @@ Gut zu wissen:
 | `style` | nur bei `etf`: `ruhig` (alle Varianten) oder `mutig` (Offensiv, Zocker) |
 
 Danach `python scripts/fetch_prices.py --check` (Name und Währung prüfen) und `python scripts/fetch_prices.py`.
-Ein neuer Ticker braucht gut 13 Monate Historie, sonst schreibt das Skript nichts.
+Ein neuer Ticker braucht gut 13 Monate Historie, sonst schreibt das Skript nichts. Ein Test verhindert, dass ein
+Ticker ohne Kurse veröffentlicht wird.
 
 Bei `bond`, `money` und `gold` wird der jeweils erste Eintrag verwendet. Eine Änderung am Universum ändert auch
 die Vorschläge früherer Tage und damit alte geteilte Links.
@@ -81,6 +83,10 @@ Die Aufteilungen der Varianten stehen in `src/lib/variants.ts`.
 - Krypto (10 %) ist entweder ein Coin oder je 5 % Bitcoin und Ethereum.
 - Das Depot des Tages wechselt reihum durch die fünf Varianten.
 - Der Donut fasst Anleihen und Geldmarkt zusammen, damit die Farben auch bei Farbfehlsichtigkeit unterscheidbar bleiben.
+
+## Als App aufs Handy
+
+Die Seite im Browser öffnen und „Zum Home-Bildschirm“ (iPhone: Teilen-Menü) bzw. „App installieren“ wählen.
 
 ## Aufbau
 

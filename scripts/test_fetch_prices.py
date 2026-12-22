@@ -1,7 +1,7 @@
 import unittest
 from datetime import date, datetime, timedelta, timezone
 
-from fetch_prices import clean, is_complete_bar, merge, problem
+from fetch_prices import clean, is_complete_bar, merge, problem, uncovered
 
 NOW = datetime(2026, 12, 22, 23, 30, tzinfo=timezone.utc)
 
@@ -44,6 +44,11 @@ class FetchTest(unittest.TestCase):
         entries, kept, _ = merge({"A": ("EUR", False)}, {"A": series()}, {"A": old}, NOW)
         self.assertEqual(entries["A"]["dates"][-1], "2026-12-22")
         self.assertEqual(kept, {})
+
+    def test_uncovered_finds_new_ticker_and_changed_currency(self):
+        stored = {"A": {"currency": "EUR"}, "B": {"currency": "USD"}}
+        wanted = {"A": ("EUR", False), "B": ("CHF", False), "C": ("EUR", False)}
+        self.assertEqual(uncovered(wanted, stored), ["B", "C"])
 
 
 if __name__ == "__main__":

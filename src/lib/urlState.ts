@@ -4,7 +4,8 @@ import type { Position } from './types';
 import { variantById, type VariantId } from './variants';
 
 export interface AppState extends Settings {
-  date: string;
+  /** null = immer der heutige Tag */
+  date: string | null;
   /** null = Variante des Tages */
   variant: VariantId | null;
   rolls: Partial<Record<VariantId, number>>;
@@ -44,7 +45,7 @@ export function parseState(search: string, today: string, known: (ticker: string
     }
   }
   return {
-    date: isIsoDate(date) && date <= today ? date : today,
+    date: isIsoDate(date) && date <= today ? date : null,
     variant: variantById(q.get('v') ?? '')?.id ?? null,
     rolls,
     mix,
@@ -54,10 +55,9 @@ export function parseState(search: string, today: string, known: (ticker: string
   };
 }
 
-/** `pinDate` hält beim Teilen auch das heutige Datum fest. */
-export function serializeState(state: AppState, today: string, pinDate = false): string {
+export function serializeState(state: AppState): string {
   const q = new URLSearchParams();
-  if (pinDate || state.date !== today) q.set('d', state.date);
+  if (state.date) q.set('d', state.date);
   if (state.variant) q.set('v', state.variant);
   const rolls = Object.entries(state.rolls).filter(([, n]) => n);
   if (rolls.length) q.set('r', rolls.map(([id, n]) => `${id}:${n}`).join(','));

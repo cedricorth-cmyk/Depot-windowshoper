@@ -34,11 +34,11 @@ jobs:
 
       - name: Kurse holen
         id: fetch
-        if: github.event_name != 'push'
         continue-on-error: true # bei Fehlern wird der letzte gute Stand veröffentlicht
         run: |
           pip install -r scripts/requirements.txt
-          python scripts/fetch_prices.py
+          # Bei einem Push nur holen, wenn ein neuer Ticker noch keine Kurse hat.
+          python scripts/fetch_prices.py ${{ github.event_name == 'push' && '--only-if-missing' || '' }}
 
       - name: Neue Kurse speichern
         if: steps.fetch.outcome == 'success'
