@@ -1,0 +1,84 @@
+name: Kurse holen und veröffentlichen
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Werktags 23:17 UTC, nach US-Börsenschluss
+    - cron: '17 23 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      fetch: ${{ steps.fetch.outcome }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m unittest discover -s scripts
+
+      - name: Kurse holen
+        id: fetch
+        if: github.event_name != 'push'
+        continue-on-error: true # bei Fehlern wird der letzte gute Stand veröffentlicht
+        run: |
+          pip install -r scripts/requirements.txt
+          python scripts/fetch_prices.py
+
+      - name: Neue Kurse speichern
+        if: steps.fetch.outcome == 'success'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/data/prices.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Kurse aktualisieren'
+            git pull --rebase
+            git push
+          fi
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
+
+  # Die Seite ist dann trotzdem online; der rote Lauf sorgt für eine Benachrichtigung.
+  report:
+    needs: [build, deploy]
+    if: needs.build.outputs.fetch == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo '::error::Der Kursabruf ist fehlgeschlagen. Die Seite zeigt den letzten guten Stand.'
+          exit 1
