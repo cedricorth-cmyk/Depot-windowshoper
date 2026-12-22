@@ -14,6 +14,16 @@ npm test           # Unit-Tests der Berechnung und Depot-Erzeugung
 npm run build      # Ergebnis liegt in dist/
 ```
 
+## Simulationstest
+
+```bash
+npm i --no-save playwright && npx playwright install chromium   # einmalig
+npm run simulate
+LIVE_URL=https://cedricorth-cmyk.github.io/Depot-windowshoper/ npm run simulate   # auch gegen die Live-Seite
+```
+
+Der Prüfauftrag steht in `TESTPROMPT.md`, das letzte Ergebnis in `docs/PRUEFBERICHT.md`.
+
 ## Kurse aktualisieren
 
 Die Kurse liegen in `public/data/prices.json`. Der Browser fragt nie bei Yahoo an.
@@ -26,6 +36,8 @@ python -m unittest discover -s scripts   # Tests des Abrufs
 ```
 
 Scheitert ein Ticker, bleibt sein letzter guter Stand erhalten. Es werden nie Kurse erfunden.
+Abgelehnt werden auch unplausible Werte: ein Tagessprung um mehr als Faktor 3 oder eine um rund Faktor 100
+verschobene Reihe (Einheitenfehler).
 
 ## Veröffentlichen auf GitHub Pages
 
@@ -66,6 +78,8 @@ Die Aufteilungen der Varianten stehen in `src/lib/variants.ts`.
 ## Wie gerechnet wird
 
 - **Zeitraum:** endet am letzten Tag, für den alle Börsenwerte und Wechselkurse vorliegen, und beginnt 12 Monate davor.
+  Reihen, die mehr als 14 Tage zurückliegen (z. B. delistet), werden ausgelassen und auf der Seite genannt.
+  Dann kann sich auch ein Tagesvorschlag ändern.
   Fehlende Tage (Feiertage, Lücken bei der Quelle) bekommen den letzten bekannten Kurs.
 - **Kurse:** um Dividenden und Splits bereinigt, in Euro zum Tageskurs.
 - **Einmalanlage:** Kauf am ersten Tag, kein Rebalancing.

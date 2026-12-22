@@ -40,9 +40,24 @@ class FetchTest(unittest.TestCase):
         self.assertIn("A", missing)
 
     def test_fresh_data_replaces_old(self):
-        old = {"currency": "EUR", "dates": ["2026-12-18"], "close": [1.0]}
+        old = {"currency": "EUR", "dates": ["2026-12-18"], "close": [103.0]}
         entries, kept, _ = merge({"A": ("EUR", False)}, {"A": series()}, {"A": old}, NOW)
         self.assertEqual(entries["A"]["dates"][-1], "2026-12-22")
+        self.assertEqual(kept, {})
+
+    def test_problem_detects_unit_error_jump(self):
+        points = series()
+        points[-1] = (points[-1][0], points[-1][1] * 100)
+        self.assertIn("Kurssprung", problem(points, NOW))
+
+    def test_scaled_series_is_rejected_but_split_is_accepted(self):
+        fresh = clean(series(), NOW)
+        old = {"currency": "EUR", "dates": [fresh[-1][0].isoformat()], "close": [fresh[-1][1]]}
+        scaled = {"A": [(d, v * 100) for d, v in series()]}
+        _, kept, _ = merge({"A": ("EUR", False)}, scaled, {"A": old}, NOW)
+        self.assertIn("A", kept)
+        split = {"A": [(d, v / 10) for d, v in series()]}
+        _, kept, _ = merge({"A": ("EUR", False)}, split, {"A": old}, NOW)
         self.assertEqual(kept, {})
 
     def test_uncovered_finds_new_ticker_and_changed_currency(self):

@@ -7,6 +7,7 @@ export function DataStatus({ market, today, past }: { market: Market; today: str
   const asOf = market.dates.at(-1)!;
   const age = diffDays(today, asOf);
   const behind = market.behind.map((t) => assetByTicker.get(t)?.name ?? `Wechselkurs ${t}`);
+  const dead = market.dead.map((t) => assetByTicker.get(t)?.name).filter(Boolean);
   return (
     <>
       <p className="stand">
@@ -18,6 +19,7 @@ export function DataStatus({ market, today, past }: { market: Market; today: str
           ⚠ Der letzte vollständige Kurstag ist {age} Tage her. Entweder liefert die Quelle noch nicht alle Kurse oder der nächtliche Abruf ist ausgefallen.
         </p>
       )}
+      {dead.length > 0 && <p className="stand">Ohne aktuelle Kurse und deshalb zurzeit nicht dabei: {dead.join(', ')}.</p>}
       {behind.length > 0 && (
         <details className="behind">
           <summary>Teils gibt es schon Kurse bis {dateDe(market.latest)}. Warum nicht überall?</summary>

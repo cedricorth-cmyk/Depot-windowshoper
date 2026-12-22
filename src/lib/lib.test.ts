@@ -58,6 +58,7 @@ const market: Market = {
   dates: ['2025-01-02', '2025-01-31', '2025-02-03', '2025-02-28'],
   latest: '2025-02-28',
   behind: [],
+  dead: [],
   prices: { A: [100, 110, 99, 120], B: [50, 50, 50, 25] },
 };
 const half = [{ ticker: 'A', weight: 50 }, { ticker: 'B', weight: 50 }];
@@ -77,7 +78,7 @@ describe('Berechnung', () => {
   });
 
   it('Sparplan: Rendite auf das eingezahlte Geld, Einzahlungen ohne Einfluss auf den Drawdown', () => {
-    const plan: Market = { dates: ['2025-01-02', '2025-02-03', '2025-03-03'], prices: { A: [100, 50, 100] }, latest: '2025-03-03', behind: [] };
+    const plan: Market = { dates: ['2025-01-02', '2025-02-03', '2025-03-03'], prices: { A: [100, 50, 100] }, latest: '2025-03-03', behind: [], dead: [] };
     const r = evaluate([{ ticker: 'A', weight: 100 }], plan, { capital: 0, mode: 'plan', rate: 100 });
     // Raten am 1. und 2. Tag (Monat 2 ab 02.03. am 03.03.): 1 + 2 + 1 = 4 Stück
     expect(r.totalInvested).toBe(300);
@@ -127,7 +128,7 @@ describe('Berechnung', () => {
     const data: PriceData = {
       generatedAt: '',
       series: {
-        B: { currency: 'EUR', dates: ['2025-01-02', '2026-01-05'], close: [10, 12] },
+        B: { currency: 'EUR', dates: ['2025-01-02', '2026-01-05'], close: [10, 12] }, // 02.01.2026 fehlt
         S: { currency: 'EUR', dates: ['2025-01-02', '2026-01-02', '2026-01-05'], close: [1, 2, 3] },
       },
       fx: {},
@@ -161,6 +162,21 @@ describe('Berechnung', () => {
     expect(w()).toEqual([]);
   });
 
+  it('lässt eine tote Reihe aus, statt den Zeitraum einzufrieren', () => {
+    const u: Universe = { benchmark: 'B', fx: {}, assets: [] };
+    const m = buildMarket({
+      generatedAt: '',
+      series: {
+        B: { currency: 'EUR', dates: ['2025-01-02', '2026-01-05', '2026-06-01'], close: [1, 1, 1] },
+        TOT: { currency: 'EUR', dates: ['2025-01-02', '2026-01-05'], close: [1, 1] },
+      },
+      fx: {},
+    }, u);
+    expect(m.dates.at(-1)).toBe('2026-06-01');
+    expect(m.dead).toEqual(['TOT']);
+    expect(m.prices.TOT).toBeUndefined();
+  });
+
   it('addiert Monate ohne Überlauf', () => {
     expect(addMonths('2025-01-31', 1)).toBe('2025-02-28');
     expect(addMonths('2024-02-29', -12)).toBe('2023-02-28');
@@ -170,8 +186,11 @@ describe('Berechnung', () => {
 describe('Mitgelieferte Kurse', () => {
   // Schützt das Deployment: ein neuer Ticker ohne Kurse darf nicht online gehen.
   it('decken jeden Eintrag im Universum ab', () => {
-    const prices = buildMarket(priceFile as unknown as PriceData, universe).prices;
-    expect(universe.assets.map((a) => a.ticker).filter((t) => !prices[t])).toEqual([]);
+    const data = priceFile as unknown as PriceData;
+    const market = buildMarket(data, universe);
+    expect(universe.assets.map((a) => a.ticker).filter((t) => !data.series[t])).toEqual([]);
+    // Tote Ticker sind erlaubt (die App lässt sie aus), unvollständige neue nicht.
+    expect(universe.assets.map((a) => a.ticker).filter((t) => !market.prices[t] && !market.dead.includes(t))).toEqual([]);
   });
 });
 
